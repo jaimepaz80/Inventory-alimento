@@ -1,0 +1,946 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🍤 Panel de Control de Inventario</title>
+    
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+    
+    <style>
+        :root {
+            --primary-color: #00796b;
+            --dark-primary-color: #004d40;
+            --light-bg-color: #f0f2f5;
+            --card-header-bg: #f8f9fa;
+            --danger-color: #dc3545;
+            --success-color: #1976d2; /* Azul para éxito */
+        }
+        body { 
+            background-color: var(--light-bg-color); 
+            font-family: 'Inter', sans-serif;
+        }
+        .view { display: none; }
+        .main-navbar { background-color: var(--dark-primary-color); }
+        .main-navbar .navbar-brand, .main-navbar .nav-link { color: white !important; }
+        .btn-primary { background-color: var(--primary-color); border-color: var(--primary-color); }
+        .btn-primary:hover { background-color: var(--dark-primary-color); border-color: var(--dark-primary-color); }
+        .nav-pills .nav-link.active { background-color: var(--primary-color); color: white; }
+        .nav-pills .nav-link { color: var(--dark-primary-color); }
+        .password-icon { cursor: pointer; }
+        .card { border: none; border-radius: 0.75rem; }
+        .card-header { background-color: var(--card-header-bg); }
+        .table-responsive { max-height: 500px; }
+        .toast-container { z-index: 1100; }
+        .modal-header { background-color: var(--dark-primary-color); color: white; }
+        .modal-header .btn-close { filter: invert(1) grayscale(100%) brightness(200%); }
+        .spinner-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(255, 255, 255, 0.8);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 9999;
+        }
+        .nav-tabs .nav-link.active {
+            color: var(--primary-color);
+            border-color: var(--primary-color) var(--primary-color) #fff;
+            font-weight: bold;
+        }
+        .nav-tabs .nav-link {
+            color: #6c757d;
+        }
+        .alert-threshold-item {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+        }
+        .alert-threshold-item label {
+            flex-grow: 1;
+        }
+        /* Estilos para Modales de Pantalla Completa */
+        .fullscreen-modal .modal-dialog { margin: 0; max-width: 100%; height: 100vh; }
+        .fullscreen-modal .modal-content {
+            height: 100vh; border-radius: 0; color: white; text-align: center;
+            display: flex; justify-content: center; align-items: center;
+        }
+        .fullscreen-modal .modal-body { padding: 2rem; }
+        .fullscreen-modal .alert-icon { font-size: 8rem; animation: pulse 1s infinite; }
+        .fullscreen-modal h1 { font-size: 2.5rem; font-weight: bold; margin-top: 2rem; margin-bottom: 1rem; }
+        .fullscreen-modal p { font-size: 1.5rem; }
+        .fullscreen-modal .btn-light { margin-top: 3rem; padding: 1rem 2rem; font-size: 1.2rem; }
+        
+        #lowStockAlertModal .modal-content { background-color: rgba(220, 53, 69, 0.95); }
+        #triumphAlertModal .modal-content { background-color: rgba(25, 118, 210, 0.95); }
+
+        @keyframes pulse {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.1); }
+            100% { transform: scale(1); }
+        }
+        #persistent-alert-indicator .badge {
+             font-size: 0.7rem;
+             vertical-align: top;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="loading-spinner" class="spinner-container" style="display: none;">
+        <div class="spinner-border text-primary" role="status">
+            <span class="visually-hidden">Cargando...</span>
+        </div>
+    </div>
+
+    <div id="auth-view" class="container view">
+        <div class="row justify-content-center align-items-center vh-100">
+            <div class="col-md-6">
+                <div class="card shadow-lg">
+                    <div class="card-body p-5">
+                        <h1 class="text-center mb-4">🍤 Inventario Camaronera</h1>
+                        <div id="login-form">
+                            <h3 class="mb-3">Iniciar Sesión</h3>
+                            <div class="mb-3"><label for="login-email" class="form-label">Correo</label><input type="email" class="form-control" id="login-email" required></div>
+                            <div class="mb-3"><label for="login-password" class="form-label">Contraseña</label><div class="input-group"><input type="password" class="form-control" id="login-password" required><span class="input-group-text password-icon" id="toggle-login-password"><i class="bi bi-eye-slash"></i></span></div></div>
+                            <div class="d-grid"><button type="button" id="login-button" class="btn btn-primary">Ingresar</button></div>
+                            <div class="text-center mt-3"><a href="#" data-bs-toggle="modal" data-bs-target="#resetPasswordModal">¿Olvidaste tu contraseña?</a></div>
+                            <p class="mt-3 text-center">¿No tienes cuenta? <a href="#" id="show-register">Regístrate aquí</a></p>
+                        </div>
+                        <div id="register-form" style="display: none;">
+                            <h3 class="mb-3">Crear Cuenta</h3>
+                            <div class="mb-3"><label for="register-email" class="form-label">Correo</label><input type="email" class="form-control" id="register-email" required></div>
+                            <div class="mb-3"><label for="register-password" class="form-label">Contraseña</label><div class="input-group"><input type="password" class="form-control" id="register-password" required><span class="input-group-text password-icon" id="toggle-register-password"><i class="bi bi-eye-slash"></i></span></div></div>
+                            <div class="d-grid"><button type="button" id="register-button" class="btn btn-success">Registrarme</button></div>
+                            <p class="mt-3 text-center">¿Ya tienes cuenta? <a href="#" id="show-login">Inicia sesión aquí</a></p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="app-view" class="view">
+        <nav class="navbar navbar-expand-lg navbar-dark main-navbar shadow-sm">
+            <div class="container-fluid">
+                <a class="navbar-brand" href="#" id="camaronera-name-display">🍤 Panel de Control</a>
+                <div class="d-flex align-items-center">
+                    <span id="persistent-alert-indicator" class="navbar-text ms-2"></span>
+                    <span class="navbar-text mx-3" id="user-email-display"></span>
+                    <button id="logout-button" class="btn btn-danger btn-sm">Cerrar Sesión</button>
+                </div>
+            </div>
+        </nav>
+        <main class="container-fluid mt-4">
+            <div id="verification-alert" class="alert alert-warning" style="display: none;">Tu correo no ha sido verificado. <button id="resend-verification-button" class="btn btn-sm btn-link p-0">Reenviar enlace</button></div>
+            <div id="setup-alert" class="alert alert-info" style="display: none;">¡Bienvenido! Para comenzar, configura los datos de tu finca en <strong>Gestión y Configuración &rarr; Datos y Configuración General</strong>.</div>
+
+            <ul class="nav nav-pills mb-3" id="main-pills-tab" role="tablist">
+                <li class="nav-item" role="presentation"><button class="nav-link active" data-bs-toggle="pill" data-bs-target="#pills-inicio" type="button" role="tab">🏠 Inicio</button></li>
+                <li class="nav-item" role="presentation"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#pills-movimientos" type="button" role="tab">🔄 Movimientos</button></li>
+                <li class="nav-item" role="presentation"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#pills-reportes" type="button" role="tab">📊 Reportes</button></li>
+                <li class="nav-item" role="presentation"><button class="nav-link" data-bs-toggle="pill" data-bs-target="#pills-gestion" type="button" role="tab">🛠️ Gestión y Configuración</button></li>
+            </ul>
+
+            <div class="tab-content" id="main-pills-tabContent">
+                <div class="tab-pane fade show active" id="pills-inicio" role="tabpanel">
+                    <div class="row">
+                        <div class="col-lg-6 mb-4"><div class="card shadow-sm h-100"><div class="card-header"><h5>Stock Actual (en Sacos)</h5></div><div class="card-body" id="stock-actual-container"><p class="text-muted">Calculando...</p></div></div></div>
+                        <div class="col-lg-6 mb-4"><div class="card shadow-sm h-100"><div class="card-header"><h5>Distribución de Stock (por Sacos)</h5></div><div class="card-body d-flex justify-content-center align-items-center"><canvas id="stock-chart" style="max-height: 350px;"></canvas></div></div></div>
+                    </div>
+                </div>
+
+                <div class="tab-pane fade" id="pills-movimientos" role="tabpanel">
+                    <div class="card shadow-sm"><div class="card-body">
+                        <ul class="nav nav-tabs mb-3">
+                            <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#subtab-ingreso">Ingreso de Alimento</button></li>
+                            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#subtab-salida">Salida de Alimento</button></li>
+                        </ul>
+                        <div class="tab-content">
+                            <div class="tab-pane fade show active" id="subtab-ingreso">
+                                <form id="form-ingreso">
+                                    <div class="row"><div class="col-md-6 mb-3"><label for="ingreso-fecha" class="form-label">Fecha</label><input type="date" id="ingreso-fecha" class="form-control" required></div><div class="col-md-6 mb-3"><label for="ingreso-proveedor" class="form-label">Proveedor</label><select id="ingreso-proveedor" class="form-select" required></select></div></div>
+                                    <div class="row"><div class="col-md-12 mb-3"><label for="ingreso-food-type" class="form-label">Tipo de Alimento</label><select id="ingreso-food-type" class="form-select" required></select></div></div>
+                                    <div class="row"><div class="col-md-6 mb-3"><label for="ingreso-cantidad" class="form-label">Cantidad (Sacos)</label><input type="number" id="ingreso-cantidad" class="form-control" step="1" required></div><div class="col-md-6 mb-3"><label for="ingreso-precio" class="form-label">Precio por Saco</label><input type="number" id="ingreso-precio" class="form-control" step="0.01" required></div></div>
+                                    <button type="submit" class="btn btn-primary w-100 mt-2">Guardar Ingreso</button>
+                                </form>
+                            </div>
+                            <div class="tab-pane fade" id="subtab-salida">
+                                <form id="form-salida">
+                                    <div class="row"><div class="col-md-6 mb-3"><label for="salida-fecha" class="form-label">Fecha</label><input type="date" id="salida-fecha" class="form-control" required></div><div class="col-md-6 mb-3"><label for="salida-piscina" class="form-label">Piscina</label><select id="salida-piscina" class="form-select" required></select></div></div>
+                                    <div class="row"><div class="col-md-12 mb-3"><label for="salida-food-type" class="form-label">Tipo de Alimento</label><select id="salida-food-type" class="form-select" required></select></div></div>
+                                    <div class="row"><div class="col-md-12 mb-3"><label for="salida-cantidad" class="form-label">Cantidad (Sacos)</label><input type="number" id="salida-cantidad" class="form-control" step="1" required></div></div>
+                                    <button type="submit" class="btn btn-success w-100 mt-2">Guardar Salida</button>
+                                </form>
+                            </div>
+                        </div>
+                    </div></div>
+                </div>
+
+                <div class="tab-pane fade" id="pills-reportes" role="tabpanel">
+                    <div class="card shadow-sm"><div class="card-body">
+                        <ul class="nav nav-tabs mb-3">
+                            <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#subtab-reporte-ingresos">Reporte de Ingresos</button></li>
+                            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#subtab-reporte-salidas">Reporte de Salidas</button></li>
+                        </ul>
+                        <div class="tab-content">
+                            <div class="tab-pane fade show active" id="subtab-reporte-ingresos">
+                                <form id="filter-form-ingresos" class="row g-3 align-items-end bg-light p-3 rounded mb-3"><div class="col-md-4"><label for="ingreso-fecha-desde" class="form-label">Desde</label><input type="date" id="ingreso-fecha-desde" class="form-control"></div><div class="col-md-4"><label for="ingreso-fecha-hasta" class="form-label">Hasta</label><input type="date" id="ingreso-fecha-hasta" class="form-control"></div><div class="col-md-4"><label for="ingreso-filtro-proveedor" class="form-label">Proveedor</label><select id="ingreso-filtro-proveedor" class="form-select"></select></div></form>
+                                <button id="export-ingresos-csv" class="btn btn-sm btn-outline-success mb-3"><i class="bi bi-file-earmark-spreadsheet"></i> Exportar a CSV</button>
+                                <div class="table-responsive mt-3"><table class="table table-striped table-sm"><thead><tr><th>Fecha</th><th>Proveedor</th><th>Alimento</th><th>Cantidad (Sacos)</th><th>Precio Saco</th><th>Costo Total</th><th>Registrado por</th></tr></thead><tbody id="ingresos-results-body"></tbody></table></div>
+                                <div id="ingresos-totals" class="text-end fw-bold mt-2 p-2 bg-light rounded"></div>
+                            </div>
+                            <div class="tab-pane fade" id="subtab-reporte-salidas">
+                                <form id="filter-form-salidas" class="row g-3 align-items-end bg-light p-3 rounded mb-3"><div class="col-md-4"><label for="salida-fecha-desde" class="form-label">Desde</label><input type="date" id="salida-fecha-desde" class="form-control"></div><div class="col-md-4"><label for="salida-fecha-hasta" class="form-label">Hasta</label><input type="date" id="salida-fecha-hasta" class="form-control"></div><div class="col-md-4"><label for="salida-filtro-piscina" class="form-label">Piscina</label><select id="salida-filtro-piscina" class="form-select"></select></div></form>
+                                <button id="export-salidas-csv" class="btn btn-sm btn-outline-success mb-3"><i class="bi bi-file-earmark-spreadsheet"></i> Exportar a CSV</button>
+                                <div class="table-responsive mt-3"><table class="table table-striped table-sm"><thead><tr><th>Fecha</th><th>Piscina</th><th>Alimento</th><th>Cantidad (Sacos)</th><th>Costo Estimado</th><th>Registrado por</th></tr></thead><tbody id="salidas-results-body"></tbody></table></div>
+                                <div id="salidas-totals" class="text-end fw-bold mt-2 p-2 bg-light rounded"></div>
+                            </div>
+                        </div>
+                    </div></div>
+                </div>
+
+                <div class="tab-pane fade" id="pills-gestion" role="tabpanel">
+                    <div class="card shadow-sm"><div class="card-body">
+                        <ul class="nav nav-tabs mb-3">
+                            <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#subtab-gestion-finca">Datos y Configuración General</button></li>
+                            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#subtab-gestion-alertas">Gestión de Alertas de Stock</button></li>
+                            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#subtab-gestion-piscinas">Gestionar Piscinas</button></li>
+                            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#subtab-gestion-proveedores">Gestionar Proveedores</button></li>
+                        </ul>
+                        <div class="tab-content p-2">
+                            <div class="tab-pane fade show active" id="subtab-gestion-finca">
+                                <div class="row justify-content-center"><div class="col-md-8">
+                                    <form id="form-config">
+                                        <h5>Datos Generales</h5>
+                                        <div class="mb-3"><label for="camaronera-nombre" class="form-label">Nombre de la Finca</label><input type="text" id="camaronera-nombre" class="form-control"></div>
+                                        <div class="mb-3"><label for="camaronera-ubicacion" class="form-label">Ubicación</label><input type="text" id="camaronera-ubicacion" class="form-control"></div>
+                                        <div class="mb-3"><label for="camaronera-jefe" class="form-label">Jefe de Almacén</label><input type="text" id="camaronera-jefe" class="form-control"></div>
+                                        <hr class="my-4">
+                                        <h5>Configuración General</h5>
+                                        <div class="mb-3"><label for="peso-saco" class="form-label">Peso Estándar del Saco (en Kg)</label><input type="number" id="peso-saco" class="form-control" step="0.01" min="0"><div class="form-text">Este peso se usará para todos los cálculos de stock.</div></div>
+                                        <button type="submit" class="btn btn-primary w-100 mt-3">Guardar Cambios</button>
+                                    </form>
+                                </div></div>
+                            </div>
+                            <div class="tab-pane fade" id="subtab-gestion-alertas">
+                                <div class="row justify-content-center"><div class="col-md-8">
+                                    <h5>Umbrales de Alerta por Tipo de Alimento (en Sacos)</h5>
+                                    <form id="form-alertas">
+                                        <div id="alert-thresholds-container">
+                                            <p class="text-muted">Cargando lista de alimentos...</p>
+                                        </div>
+                                        <button type="submit" class="btn btn-primary w-100 mt-3">Guardar Umbrales</button>
+                                    </form>
+                                </div></div>
+                            </div>
+                            <div class="tab-pane fade" id="subtab-gestion-piscinas"><div class="d-flex justify-content-between align-items-center mb-3"><h5>Listado de Piscinas</h5><button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#poolModal"><i class="bi bi-plus-circle"></i> Nueva Piscina</button></div><ul id="pools-list" class="list-group"></ul></div>
+                            <div class="tab-pane fade" id="subtab-gestion-proveedores"><div class="d-flex justify-content-between align-items-center mb-3"><h5>Listado de Proveedores</h5><button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#supplierModal"><i class="bi bi-plus-circle"></i> Nuevo Proveedor</button></div><ul id="suppliers-list" class="list-group"></ul></div>
+                        </div>
+                    </div></div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <div class="toast-container position-fixed bottom-0 end-0 p-3"></div>
+    <div class="modal fade" id="resetPasswordModal" tabindex="-1"><div class="modal-dialog"><div class="modal-content"><div class="modal-header"><h5 class="modal-title">Restablecer Contraseña</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div><div class="modal-body"><p>Ingresa tu correo y te enviaremos un enlace.</p><form id="reset-password-form"><div class="mb-3"><label for="reset-email" class="form-label">Correo</label><input type="email" class="form-control" id="reset-email" required></div><button type="submit" class="btn btn-primary w-100">Enviar Enlace</button></form></div></div></div></div>
+    <div class="modal fade" id="poolModal" tabindex="-1"><div class="modal-dialog"><div class="modal-content"><form id="pool-form"><div class="modal-header"><h5 class="modal-title">Nueva Piscina</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div><div class="modal-body"><div class="mb-3"><label for="pool-name" class="form-label">Nombre o Código</label><input type="text" id="pool-name" class="form-control" required></div><div class="mb-3"><label for="pool-details" class="form-label">Detalles (opcional)</label><textarea id="pool-details" class="form-control" rows="3"></textarea></div></div><div class="modal-footer"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button><button type="submit" class="btn btn-primary">Guardar</button></div></form></div></div></div>
+    <div class="modal fade" id="supplierModal" tabindex="-1"><div class="modal-dialog"><div class="modal-content"><form id="supplier-form"><div class="modal-header"><h5 class="modal-title">Nuevo Proveedor</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div><div class="modal-body"><div class="mb-3"><label for="supplier-name" class="form-label">Nombre del Proveedor</label><input type="text" id="supplier-name" class="form-control" required></div><div class="mb-3"><label for="supplier-contact" class="form-label">Contacto (opcional)</label><input type="text" id="supplier-contact" class="form-control"></div></div><div class="modal-footer"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button><button type="submit" class="btn btn-primary">Guardar</button></div></form></div></div></div>
+    
+    <div class="modal fade fullscreen-modal" id="lowStockAlertModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static" data-bs-keyboard="false">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-body">
+                    <i class="bi bi-exclamation-triangle-fill alert-icon"></i>
+                    <h1 id="low-stock-alert-title">¡ALERTA DE STOCK BAJO!</h1>
+                    <p id="low-stock-alert-message"></p>
+                    <button type="button" class="btn btn-light" id="acknowledge-alert-button">Entendido</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal fade fullscreen-modal" id="triumphAlertModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static" data-bs-keyboard="false">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-body">
+                    <i class="bi bi-trophy-fill alert-icon"></i>
+                    <h1 id="triumph-alert-title">¡STOCK RECUPERADO!</h1>
+                    <p id="triumph-alert-message"></p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@3.9.1/dist/chart.min.js"></script>
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/9.15.0/firebase-app.js";
+        import { getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, sendEmailVerification, sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/9.15.0/firebase-auth.js";
+        import { getFirestore, doc, setDoc, getDoc, addDoc, updateDoc, deleteDoc, collection, onSnapshot, query, where, orderBy, serverTimestamp, writeBatch, getDocs } from "https://www.gstatic.com/firebasejs/9.15.0/firebase-firestore.js";
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyCvIXkZpWdns4vVw4ZoLiFpNizoZhf02wM",
+            authDomain: "inventarioalimentocamaronera.firebaseapp.com",
+            projectId: "inventarioalimentocamaronera",
+            storageBucket: "inventarioalimentocamaronera.appspot.com",
+            messagingSenderId: "820508960409",
+            appId: "1:820508960409:web:b387356617480c46b83a08"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+
+        const FOOD_ATTRIBUTES = {
+            proteins: ["25", "28", "30", "35", "40", "45", "50"],
+            pellets: [
+                { name: "400-600 um", id: "400_600um" },
+                { name: "600-850 um", id: "600_850um" },
+                { name: "850-1200 um", id: "850_1200um" },
+                { name: "1200-1800 um", id: "1200_1800um" },
+                { name: "2.4 mm", id: "2_4mm" },
+                { name: "2.5 mm", id: "2_5mm" },
+                { name: "3.2 mm", id: "3_2mm" }
+            ]
+        };
+
+        const ALL_FOOD_TYPES = (() => {
+            const combinations = [];
+            FOOD_ATTRIBUTES.proteins.forEach(p => {
+                FOOD_ATTRIBUTES.pellets.forEach(pellet => {
+                    combinations.push({
+                        id: `p${p}_${pellet.id}`,
+                        name: `${p}% / ${pellet.name}`
+                    });
+                });
+            });
+            return combinations;
+        })();
+        
+        const FOOD_TYPE_MAP = new Map(ALL_FOOD_TYPES.map(ft => [ft.id, ft.name]));
+
+        const views = { auth: document.getElementById('auth-view'), app: document.getElementById('app-view'), loginForm: document.getElementById('login-form'), registerForm: document.getElementById('register-form'), loadingSpinner: document.getElementById('loading-spinner') };
+        const userDisplay = { email: document.getElementById('user-email-display'), camaroneraName: document.getElementById('camaronera-name-display') };
+        const alerts = { verification: document.getElementById('verification-alert'), setup: document.getElementById('setup-alert'), persistentIndicator: document.getElementById('persistent-alert-indicator') };
+        
+        let stockChartInstance = null;
+        let allIncomes = [];
+        let allOutcomes = [];
+        let allThresholds = {};
+        let unsubscribes = [];
+        let currentConfig = {};
+        
+        let lowStockAlertModal, triumphAlertModal;
+        let audioContext;
+        let alertSoundOscillator;
+        
+        const showToast = (message, type = 'success') => {
+            const toastContainer = document.querySelector('.toast-container');
+            const toastId = 'toast-' + Date.now();
+            const toastHTML = `<div id="${toastId}" class="toast align-items-center text-white bg-${type}" role="alert" aria-live="assertive" aria-atomic="true"><div class="d-flex"><div class="toast-body">${message}</div><button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button></div></div>`;
+            toastContainer.insertAdjacentHTML('beforeend', toastHTML);
+            const toastElement = document.getElementById(toastId);
+            const toast = new bootstrap.Toast(toastElement, { delay: 5000 });
+            toast.show();
+            toastElement.addEventListener('hidden.bs.toast', e => e.target.remove());
+        };
+
+        const showSpinner = (show) => { views.loadingSpinner.style.display = show ? 'flex' : 'none'; };
+
+        const setupAuthEventListeners = () => {
+            document.getElementById('show-register').addEventListener('click', (e) => { e.preventDefault(); views.loginForm.style.display = 'none'; views.registerForm.style.display = 'block'; });
+            document.getElementById('show-login').addEventListener('click', (e) => { e.preventDefault(); views.registerForm.style.display = 'none'; views.loginForm.style.display = 'block'; });
+            document.getElementById('register-button').addEventListener('click', () => {
+                const email = document.getElementById('register-email').value, password = document.getElementById('register-password').value;
+                if (!email || !password) return showToast('Completa todos los campos.', 'danger');
+                showSpinner(true);
+                createUserWithEmailAndPassword(auth, email, password)
+                    .then(async (userCredential) => { await sendEmailVerification(userCredential.user); showToast('¡Registro exitoso! Revisa tu correo.', 'success'); document.getElementById('show-login').click(); })
+                    .catch(err => showToast(`Error: ${err.message}`, 'danger')).finally(() => showSpinner(false));
+            });
+            document.getElementById('login-button').addEventListener('click', () => {
+                const email = document.getElementById('login-email').value, password = document.getElementById('login-password').value;
+                if (!email || !password) return showToast('Completa todos los campos.', 'danger');
+                showSpinner(true);
+                signInWithEmailAndPassword(auth, email, password).catch(err => showToast(`Error: ${err.message}`, 'danger')).finally(() => showSpinner(false));
+            });
+            document.getElementById('logout-button').addEventListener('click', () => signOut(auth));
+            document.getElementById('resend-verification-button').addEventListener('click', () => sendEmailVerification(auth.currentUser).then(() => showToast('Correo reenviado.', 'info')).catch(err => showToast(`Error: ${err.message}`, 'danger')));
+            document.getElementById('reset-password-form').addEventListener('submit', (e) => {
+                e.preventDefault();
+                const email = document.getElementById('reset-email').value;
+                sendPasswordResetEmail(auth, email).then(() => { showToast('Enlace enviado.', 'success'); bootstrap.Modal.getInstance(document.getElementById('resetPasswordModal')).hide(); }).catch(err => showToast(`Error: ${err.message}`, 'danger'));
+            });
+            const togglePassword = (inputId, icon) => { const input = document.getElementById(inputId); input.type = input.type === 'password' ? 'text' : 'password'; icon.classList.toggle('bi-eye'); icon.classList.toggle('bi-eye-slash'); };
+            document.getElementById('toggle-login-password').addEventListener('click', (e) => togglePassword('login-password', e.currentTarget.querySelector('i')));
+            document.getElementById('toggle-register-password').addEventListener('click', (e) => togglePassword('register-password', e.currentTarget.querySelector('i')));
+        };
+
+        const cleanupSubscriptions = () => { unsubscribes.forEach(unsub => unsub()); unsubscribes = []; };
+
+        const initApp = async (user) => {
+            showSpinner(true);
+            cleanupSubscriptions();
+            sessionStorage.removeItem('acknowledgedAlerts');
+            const userId = user.uid;
+
+            try {
+                 const [configSnap, incomesSnap, outcomesSnap, thresholdsSnap] = await Promise.all([
+                    getDoc(doc(db, "camaroneras", userId)),
+                    getDocs(query(collection(db, "users", userId, "incomes"), orderBy("fecha", "desc"))),
+                    getDocs(query(collection(db, "users", userId, "outcomes"), orderBy("fecha", "desc"))),
+                    getDocs(collection(db, "users", userId, "alertThresholds"))
+                ]);
+
+                if (configSnap.exists()) {
+                    currentConfig = configSnap.data();
+                    userDisplay.camaroneraName.textContent = `🍤 ${currentConfig.nombre || 'Panel de Control'}`;
+                    document.getElementById('camaronera-nombre').value = currentConfig.nombre || '';
+                    document.getElementById('camaronera-ubicacion').value = currentConfig.ubicacion || '';
+                    document.getElementById('camaronera-jefe').value = currentConfig.jefe || '';
+                    document.getElementById('peso-saco').value = currentConfig.pesoPorSaco || '';
+                    alerts.setup.style.display = currentConfig.nombre ? 'none' : 'block';
+                } else {
+                    currentConfig = {};
+                    alerts.setup.style.display = 'block';
+                }
+
+                allIncomes = incomesSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+                allOutcomes = outcomesSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+                
+                allThresholds = {};
+                thresholdsSnap.forEach(doc => { allThresholds[doc.id] = doc.data().threshold; });
+                
+                populateFoodTypeDropdowns();
+                renderAlertThresholdsUI(allThresholds);
+                
+                updateDashboard();
+                filterAndRenderReports();
+
+                await checkAllStockLevels();
+                setupRealtimeListeners(userId);
+
+            } catch (error) {
+                console.error("Error al inicializar la aplicación:", error);
+                showToast("No se pudieron cargar los datos. Inténtalo de nuevo.", "danger");
+            } finally {
+                showSpinner(false);
+            }
+        };
+        
+        const setupRealtimeListeners = (userId) => {
+            unsubscribes.push(onSnapshot(doc(db, "camaroneras", userId), (docSnap) => {
+                if (docSnap.exists()) {
+                    currentConfig = docSnap.data();
+                    userDisplay.camaroneraName.textContent = `🍤 ${currentConfig.nombre || 'Panel de Control'}`;
+                }
+            }));
+
+            unsubscribes.push(onSnapshot(query(collection(db, "users", userId, "incomes"), orderBy("fecha", "desc")), (snapshot) => { allIncomes = snapshot.docs.map(d => ({ id: d.id, ...d.data() })); updateDashboard(); filterAndRenderReports(); }));
+            unsubscribes.push(onSnapshot(query(collection(db, "users", userId, "outcomes"), orderBy("fecha", "desc")), (snapshot) => { allOutcomes = snapshot.docs.map(d => ({ id: d.id, ...d.data() })); updateDashboard(); filterAndRenderReports(); }));
+            
+            unsubscribes.push(onSnapshot(collection(db, "users", userId, "alertThresholds"), (snapshot) => {
+                snapshot.docChanges().forEach((change) => {
+                    if (change.type === "removed") {
+                        delete allThresholds[change.doc.id];
+                    } else {
+                        allThresholds[change.doc.id] = change.doc.data().threshold;
+                    }
+                });
+                renderAlertThresholdsUI(allThresholds);
+            }));
+
+            unsubscribes.push(onSnapshot(query(collection(db, "users", userId, "pools"), orderBy("name", "asc")), (snapshot) => {
+                const pools = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+                renderManagementList('pools-list', pools);
+                populateDynamicSelect('salida-piscina', pools);
+                populateDynamicSelect('salida-filtro-piscina', pools, true);
+            }));
+
+            unsubscribes.push(onSnapshot(query(collection(db, "users", userId, "suppliers"), orderBy("name", "asc")), (snapshot) => {
+                const suppliers = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+                renderManagementList('suppliers-list', suppliers);
+                populateDynamicSelect('ingreso-proveedor', suppliers);
+                populateDynamicSelect('ingreso-filtro-proveedor', suppliers, true);
+            }));
+            
+            setupAlertListener(userId);
+        };
+
+        const renderManagementList = (listId, items) => {
+            const listElement = document.getElementById(listId);
+            listElement.innerHTML = items.length === 0 ? '<li class="list-group-item text-muted">No hay elementos.</li>' : '';
+            items.forEach(item => {
+                const li = document.createElement('li');
+                li.className = 'list-group-item';
+                li.textContent = item.name;
+                listElement.appendChild(li);
+            });
+        };
+
+        const populateFoodTypeDropdowns = () => {
+            const selects = ['ingreso-food-type', 'salida-food-type'];
+            selects.forEach(selectId => {
+                const select = document.getElementById(selectId);
+                select.innerHTML = '<option value="">Seleccione...</option>';
+                ALL_FOOD_TYPES.forEach(foodType => {
+                    select.innerHTML += `<option value="${foodType.id}">${foodType.name}</option>`;
+                });
+            });
+        };
+
+        const populateDynamicSelect = (selectId, items, isFilter = false) => {
+            const select = document.getElementById(selectId);
+            const currentValue = select.value;
+            select.innerHTML = isFilter ? '<option value="">Todos</option>' : '<option value="">Seleccione...</option>';
+            items.forEach(item => {
+                select.innerHTML += `<option value="${item.name}">${item.name}</option>`;
+            });
+            if (Array.from(select.options).some(opt => opt.value === currentValue)) { select.value = currentValue; }
+        };
+
+        const renderAlertThresholdsUI = (thresholds = {}) => {
+            const container = document.getElementById('alert-thresholds-container');
+            container.innerHTML = '';
+            ALL_FOOD_TYPES.forEach(foodType => {
+                const value = thresholds[foodType.id] || 0;
+                const div = document.createElement('div');
+                div.className = 'mb-2 alert-threshold-item';
+                div.innerHTML = `
+                    <label for="threshold-${foodType.id}" class="form-label">${foodType.name}</label>
+                    <input type="number" id="threshold-${foodType.id}" class="form-control" style="max-width: 100px;" min="0" value="${value}" data-food-type-id="${foodType.id}">
+                `;
+                container.appendChild(div);
+            });
+        };
+
+        const updateDashboard = () => {
+            const stock = {};
+            allIncomes.forEach(data => { stock[data.foodTypeId] = (stock[data.foodTypeId] || 0) + data.cantidad; });
+            allOutcomes.forEach(data => { stock[data.foodTypeId] = (stock[data.foodTypeId] || 0) - data.cantidad; });
+            const container = document.getElementById('stock-actual-container');
+            container.innerHTML = '';
+            const stockEntries = Object.entries(stock).filter(([id, v]) => v > 0.001);
+            if (stockEntries.length === 0) { container.innerHTML = '<p class="text-muted">No hay stock para mostrar.</p>'; } 
+            else { stockEntries.sort((a, b) => (FOOD_TYPE_MAP.get(a[0]) || '').localeCompare(FOOD_TYPE_MAP.get(b[0]) || '')).forEach(([id, value]) => { 
+                const foodTypeName = FOOD_TYPE_MAP.get(id) || id;
+                container.innerHTML += `<p><strong>${foodTypeName}:</strong> ${value.toFixed(0)} Sacos</p>`; 
+            }); }
+            updateStockChart(stock);
+        };
+        
+        const updateStockChart = (stockData) => {
+            const ctx = document.getElementById('stock-chart').getContext('2d');
+            const positiveStock = Object.fromEntries(Object.entries(stockData).filter(([id, v]) => v > 0));
+            const labels = Object.keys(positiveStock).map(id => FOOD_TYPE_MAP.get(id) || id);
+            const data = Object.values(positiveStock);
+            if (stockChartInstance) stockChartInstance.destroy();
+            if (labels.length === 0) return;
+            stockChartInstance = new Chart(ctx, { type: 'pie', data: { labels: labels, datasets: [{ label: 'Stock (Sacos)', data: data, backgroundColor: ['rgba(255, 99, 132, 0.7)', 'rgba(54, 162, 235, 0.7)', 'rgba(255, 206, 86, 0.7)', 'rgba(75, 192, 192, 0.7)', 'rgba(153, 102, 255, 0.7)', 'rgba(255, 159, 64, 0.7)'], borderColor: 'rgba(255, 255, 255, 1)', borderWidth: 1 }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'top' } } } });
+        };
+
+        let filteredIncomes = [], filteredOutcomes = [];
+        const filterAndRenderReports = () => {
+            const filterIngresos = { desde: document.getElementById('ingreso-fecha-desde').value, hasta: document.getElementById('ingreso-fecha-hasta').value, proveedor: document.getElementById('ingreso-filtro-proveedor').value };
+            filteredIncomes = allIncomes.filter(item => (!filterIngresos.desde || item.fecha >= filterIngresos.desde) && (!filterIngresos.hasta || item.fecha <= filterIngresos.hasta) && (!filterIngresos.proveedor || item.proveedor === filterIngresos.proveedor));
+            renderReportTable('ingresos-results-body', 'ingresos-totals', filteredIncomes, ['fecha', 'proveedor', 'foodTypeId', 'cantidad', 'precioPorSaco', 'costoTotal', 'userEmail']);
+            const filterSalidas = { desde: document.getElementById('salida-fecha-desde').value, hasta: document.getElementById('salida-fecha-hasta').value, piscina: document.getElementById('salida-filtro-piscina').value };
+            filteredOutcomes = allOutcomes.filter(item => (!filterSalidas.desde || item.fecha >= filterSalidas.desde) && (!filterSalidas.hasta || item.fecha <= filterSalidas.hasta) && (!filterSalidas.piscina || item.piscina === filterSalidas.piscina));
+            renderReportTable('salidas-results-body', 'salidas-totals', filteredOutcomes, ['fecha', 'piscina', 'foodTypeId', 'cantidad', 'costoEstimado', 'userEmail']);
+        };
+
+        const renderReportTable = (tbodyId, totalsId, data, columns) => {
+            const tableBody = document.getElementById(tbodyId), totalsDiv = document.getElementById(totalsId);
+            tableBody.innerHTML = ''; let totalSacos = 0; let totalCost = 0;
+            const averageCosts = {};
+            if (tbodyId === 'salidas-results-body') {
+                const costSummary = allIncomes.reduce((acc, income) => {
+                    const key = income.foodTypeId;
+                    acc[key] = acc[key] || { totalSacos: 0, totalCost: 0 };
+                    acc[key].totalSacos += income.cantidad || 0;
+                    acc[key].totalCost += (income.cantidad || 0) * (income.precioPorSaco || 0);
+                    return acc;
+                }, {});
+                for (const key in costSummary) { if (costSummary[key].totalSacos > 0) { averageCosts[key] = costSummary[key].totalCost / costSummary[key].totalSacos; } }
+            }
+            if (data.length === 0) { tableBody.innerHTML = `<tr><td colspan="${columns.length + 1}">No se encontraron resultados.</td></tr>`; totalsDiv.innerHTML = ''; return; }
+            data.forEach(item => {
+                const row = document.createElement('tr');
+                columns.forEach(col => {
+                    const cell = document.createElement('td');
+                    let cellValue = item[col] !== undefined && item[col] !== null ? item[col] : '-';
+                    if (col === 'foodTypeId') { cellValue = FOOD_TYPE_MAP.get(item.foodTypeId) || item.foodTypeId; }
+                    else if (col === 'costoTotal') { const cost = (item.cantidad || 0) * (item.precioPorSaco || 0); cellValue = cost.toFixed(2); totalCost += cost; } 
+                    else if (col === 'costoEstimado') { const avgCostPerSaco = averageCosts[item.foodTypeId] || 0; const estimatedCost = (item.cantidad || 0) * avgCostPerSaco; cellValue = estimatedCost.toFixed(2); totalCost += estimatedCost; }
+                    cell.textContent = cellValue;
+                    row.appendChild(cell);
+                });
+                tableBody.appendChild(row);
+                totalSacos += item.cantidad || 0;
+            });
+            let totalsHTML = `Total Sacos: ${totalSacos.toFixed(0)}`;
+            if (totalsId === 'ingresos-totals' || totalsId === 'salidas-totals') { totalsHTML += `<br> Costo Total: ${totalCost.toFixed(2)}`; }
+            totalsDiv.innerHTML = totalsHTML;
+        };
+
+        const setupFormEventListeners = () => {
+            const safeGetUser = () => { const user = auth.currentUser; if (!user) { showToast('Error de autenticación. Por favor, inicie sesión de nuevo.', 'danger'); return null; } return user; };
+            document.getElementById('form-config').addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const user = safeGetUser();
+                if (!user) return;
+                const data = {
+                    nombre: document.getElementById('camaronera-nombre').value,
+                    ubicacion: document.getElementById('camaronera-ubicacion').value,
+                    jefe: document.getElementById('camaronera-jefe').value,
+                    pesoPorSaco: parseFloat(document.getElementById('peso-saco').value) || 0
+                };
+                if (!data.nombre) return showToast('El nombre de la finca es obligatorio.', 'danger');
+                showSpinner(true);
+                try {
+                    await setDoc(doc(db, "camaroneras", user.uid), data, { merge: true });
+                    showToast('Datos y configuración guardados.', 'success');
+                } catch (err) { showToast(`Error: ${err.message}`, 'danger'); } finally { showSpinner(false); }
+            });
+
+            document.getElementById('form-alertas').addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const user = safeGetUser();
+                if (!user) return;
+                showSpinner(true);
+                try {
+                    const batch = writeBatch(db);
+                    const inputs = document.querySelectorAll('#alert-thresholds-container input');
+                    
+                    const newThresholds = {};
+                    inputs.forEach(input => {
+                        const foodTypeId = input.dataset.foodTypeId;
+                        const threshold = parseInt(input.value) || 0;
+                        newThresholds[foodTypeId] = threshold;
+                        
+                        const docRef = doc(db, "users", user.uid, "alertThresholds", foodTypeId);
+                        batch.set(docRef, { threshold });
+                    });
+                    
+                    await batch.commit();
+                    
+                    allThresholds = newThresholds;
+                    
+                    showToast('Umbrales de alerta guardados.', 'success');
+                    await checkAllStockLevels();
+                } catch (err) { showToast(`Error: ${err.message}`, 'danger'); } finally { showSpinner(false); }
+            });
+
+            const handleMovementForm = async (form, collectionName, newDocData) => {
+                const user = safeGetUser(); if (!user) return;
+                showSpinner(true);
+                try { 
+                    const docRef = await addDoc(collection(db, "users", user.uid, collectionName), newDocData); 
+                    showToast(`${collectionName === 'incomes' ? 'Ingreso' : 'Salida'} registrado.`, 'success'); 
+                    form.reset();
+                    // Manually add the new doc to the local array to speed up the check
+                    if (collectionName === 'incomes') allIncomes.unshift({ id: docRef.id, ...newDocData });
+                    else allOutcomes.unshift({ id: docRef.id, ...newDocData });
+                    await checkStockStatus(newDocData.foodTypeId, collectionName === 'incomes');
+                } catch (err) { showToast(`Error: ${err.message}`, 'danger'); } finally { showSpinner(false); }
+            };
+            document.getElementById('form-ingreso').addEventListener('submit', (e) => { 
+                e.preventDefault(); 
+                const user = safeGetUser(); if (!user) return;
+                const form = e.target;
+                const data = {
+                    fecha: form.querySelector('#ingreso-fecha').value, 
+                    cantidad: parseInt(form.querySelector('#ingreso-cantidad').value), 
+                    foodTypeId: form.querySelector('#ingreso-food-type').value,
+                    proveedor: form.querySelector('#ingreso-proveedor').value,
+                    precioPorSaco: parseFloat(form.querySelector('#ingreso-precio').value),
+                    timestamp: serverTimestamp(), 
+                    userId: user.uid, 
+                    userEmail: user.email
+                };
+                if (!data.foodTypeId || Object.values(data).some(v => v === null || v === '' || (typeof v === 'number' && isNaN(v)))) { return showToast('Completa todos los campos obligatorios.', 'danger'); }
+                handleMovementForm(form, 'incomes', data);
+            });
+            document.getElementById('form-salida').addEventListener('submit', (e) => { 
+                e.preventDefault(); 
+                const user = safeGetUser(); if (!user) return;
+                const form = e.target;
+                const data = {
+                    fecha: form.querySelector('#salida-fecha').value, 
+                    cantidad: parseInt(form.querySelector('#salida-cantidad').value), 
+                    foodTypeId: form.querySelector('#salida-food-type').value,
+                    piscina: form.querySelector('#salida-piscina').value,
+                    timestamp: serverTimestamp(), 
+                    userId: user.uid, 
+                    userEmail: user.email
+                };
+                if (!data.foodTypeId || Object.values(data).some(v => v === null || v === '' || (typeof v === 'number' && isNaN(v)))) { return showToast('Completa todos los campos obligatorios.', 'danger'); }
+                handleMovementForm(form, 'outcomes', data);
+            });
+            document.getElementById('filter-form-ingresos').addEventListener('change', filterAndRenderReports);
+            document.getElementById('filter-form-salidas').addEventListener('change', filterAndRenderReports);
+        };
+        
+        const checkAllStockLevels = async () => {
+             for (const foodType of ALL_FOOD_TYPES) {
+                 await checkStockStatus(foodType.id, false);
+             }
+        };
+
+        const checkStockStatus = async (foodTypeId, isNewIncome = false) => {
+            const user = auth.currentUser;
+            if (!user || !foodTypeId) return;
+
+            const threshold = allThresholds[foodTypeId] || 0;
+            const alertRef = doc(db, "users", user.uid, "alerts", foodTypeId);
+            const alertSnap = await getDoc(alertRef);
+            const wasAlertActive = alertSnap.exists();
+            
+            if (threshold <= 0) {
+                try { await deleteDoc(alertRef); } catch (error) { /* Ignorar */ }
+                return; 
+            }
+
+            let currentStock = 0;
+            allIncomes.forEach(doc => { if (doc.foodTypeId === foodTypeId) currentStock += doc.cantidad; });
+            allOutcomes.forEach(doc => { if (doc.foodTypeId === foodTypeId) currentStock -= doc.cantidad; });
+
+            if (currentStock < threshold) {
+                const alertData = {
+                    foodTypeId: foodTypeId,
+                    currentStock: currentStock,
+                    threshold: threshold,
+                    timestamp: serverTimestamp()
+                };
+                try {
+                    await setDoc(alertRef, alertData, { merge: true });
+                } catch (error) {
+                    console.error("Error al crear/actualizar alerta:", error);
+                }
+            } else {
+                if(wasAlertActive && isNewIncome) {
+                    triggerTriumphAlert(foodTypeId);
+                }
+                try {
+                    await deleteDoc(alertRef);
+                } catch (error) { /* Ignorar si el documento no existe */ }
+            }
+        };
+        
+        const getAudioContext = () => {
+            if (!audioContext) {
+                try {
+                    audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                } catch (e) {
+                    console.error("Web Audio API is not supported in this browser");
+                    return null;
+                }
+            }
+            return audioContext;
+        }
+
+        const playAlertSound = () => {
+            const ctx = getAudioContext();
+            if (!ctx) return;
+            if (alertSoundOscillator) alertSoundOscillator.stop();
+            
+            alertSoundOscillator = ctx.createOscillator();
+            const gainNode = ctx.createGain();
+            alertSoundOscillator.connect(gainNode);
+            gainNode.connect(ctx.destination);
+            alertSoundOscillator.type = 'square';
+            alertSoundOscillator.frequency.setValueAtTime(880, ctx.currentTime);
+            gainNode.gain.setValueAtTime(0.5, ctx.currentTime);
+            alertSoundOscillator.start();
+            alertSoundOscillator.stop(ctx.currentTime + 2);
+        };
+
+        const playTriumphSound = () => {
+            const ctx = getAudioContext();
+            if (!ctx) return;
+            const oscillator = ctx.createOscillator();
+            const gainNode = ctx.createGain();
+            oscillator.connect(gainNode);
+            gainNode.connect(ctx.destination);
+            gainNode.gain.setValueAtTime(0.3, ctx.currentTime);
+            oscillator.type = 'sine';
+            oscillator.frequency.setValueAtTime(523.25, ctx.currentTime); // C5
+            oscillator.frequency.setValueAtTime(659.25, ctx.currentTime + 0.1); // E5
+            oscillator.frequency.setValueAtTime(783.99, ctx.currentTime + 0.2); // G5
+            oscillator.start();
+            oscillator.stop(ctx.currentTime + 0.4);
+        };
+
+        const stopAlertSound = () => {
+             if (alertSoundOscillator) {
+                alertSoundOscillator.stop();
+                alertSoundOscillator = null;
+            }
+        };
+
+        const triggerAlertUI = (alertId, alertData) => {
+            if (!lowStockAlertModal) {
+                 lowStockAlertModal = new bootstrap.Modal(document.getElementById('lowStockAlertModal'));
+            }
+            const foodTypeName = FOOD_TYPE_MAP.get(alertData.foodTypeId) || alertData.foodTypeId;
+            document.getElementById('low-stock-alert-message').innerHTML = 
+                `El alimento <strong>${foodTypeName}</strong> ha caído por debajo del umbral de ${alertData.threshold} sacos.<br>Quedan solo <strong>${alertData.currentStock.toFixed(0)}</strong> sacos.`;
+            
+            document.getElementById('acknowledge-alert-button').dataset.alertId = alertId;
+            
+            playAlertSound();
+            lowStockAlertModal.show();
+        };
+
+        const triggerTriumphAlert = (foodTypeId) => {
+            if (!triumphAlertModal) {
+                triumphAlertModal = new bootstrap.Modal(document.getElementById('triumphAlertModal'));
+            }
+            const foodTypeName = FOOD_TYPE_MAP.get(foodTypeId) || foodTypeId;
+            document.getElementById('triumph-alert-message').textContent = `El nivel de stock para ${foodTypeName} ha sido recuperado.`;
+            playTriumphSound();
+            triumphAlertModal.show();
+            setTimeout(() => {
+                triumphAlertModal.hide();
+            }, 4000);
+        };
+
+        const updatePersistentAlertIndicator = (count) => {
+            if (count > 0) {
+                alerts.persistentIndicator.innerHTML = `<i class="bi bi-bell-fill text-danger"></i> <span class="badge bg-danger rounded-pill">${count}</span>`;
+            } else {
+                alerts.persistentIndicator.innerHTML = '';
+            }
+        };
+
+        const setupAlertListener = (userId) => {
+            const q = query(collection(db, "users", userId, "alerts"));
+            const unsubscribe = onSnapshot(q, (snapshot) => {
+                
+                updatePersistentAlertIndicator(snapshot.size);
+                
+                const acknowledgedAlerts = JSON.parse(sessionStorage.getItem('acknowledgedAlerts') || '[]');
+
+                snapshot.docChanges().forEach((change) => {
+                    if (change.type === "added" || change.type === "modified") {
+                        if (!acknowledgedAlerts.includes(change.doc.id)) {
+                             triggerAlertUI(change.doc.id, change.doc.data());
+                        }
+                    }
+                    if (change.type === "removed") {
+                        if (lowStockAlertModal && lowStockAlertModal._isShown) {
+                            lowStockAlertModal.hide();
+                            stopAlertSound();
+                        }
+                    }
+                });
+            }, (error) => {
+                console.error("Error en el listener de alertas: ", error);
+            });
+            unsubscribes.push(unsubscribe);
+        };
+
+        const setupManagementModals = () => {
+            const poolModal = document.getElementById('poolModal');
+            poolModal.addEventListener('show.bs.modal', (e) => {
+                document.getElementById('pool-form').reset();
+            });
+            document.getElementById('pool-form').addEventListener('submit', (e) => handleManagementForm(e, 'pools', { name: 'pool-name', details: 'pool-details' }, 'poolModal'));
+
+            const supplierModal = document.getElementById('supplierModal');
+            supplierModal.addEventListener('show.bs.modal', (e) => {
+                document.getElementById('supplier-form').reset();
+            });
+            document.getElementById('supplier-form').addEventListener('submit', (e) => handleManagementForm(e, 'suppliers', { name: 'supplier-name', contact: 'supplier-contact' }, 'supplierModal'));
+            
+            document.getElementById('acknowledge-alert-button').addEventListener('click', (e) => {
+                const alertId = e.target.dataset.alertId;
+                if (!alertId) return;
+                
+                let acknowledgedAlerts = JSON.parse(sessionStorage.getItem('acknowledgedAlerts') || '[]');
+                if (!acknowledgedAlerts.includes(alertId)) {
+                    acknowledgedAlerts.push(alertId);
+                }
+                sessionStorage.setItem('acknowledgedAlerts', JSON.stringify(acknowledgedAlerts));
+
+                if (lowStockAlertModal) {
+                    lowStockAlertModal.hide();
+                    stopAlertSound();
+                }
+            });
+        };
+
+        const handleManagementForm = async (e, collectionName, fields, modalId) => {
+            e.preventDefault();
+            const user = auth.currentUser;
+            if (!user) return showToast('Error de autenticación.', 'danger');
+            
+            const data = {};
+            for (const key in fields) { const element = document.getElementById(fields[key]); if (element) data[key] = element.value; }
+            if (!data.name || data.name.trim() === '') { return showToast('El campo de nombre no puede estar vacío.', 'danger'); }
+            
+            showSpinner(true);
+            try {
+                await addDoc(collection(db, "users", user.uid, collectionName), data); 
+                showToast('Elemento creado.', 'success');
+                bootstrap.Modal.getInstance(document.getElementById(modalId)).hide();
+            } catch (err) { 
+                showToast(`Error: ${err.message}`, 'danger');
+            } finally { 
+                showSpinner(false);
+            }
+        };
+
+        const setupExportButtons = () => {
+            document.getElementById('export-ingresos-csv').addEventListener('click', () => exportToCSV('reporte-ingresos.csv', ['fecha', 'proveedor', 'foodTypeId', 'cantidad', 'precioPorSaco', 'userEmail'], filteredIncomes));
+            document.getElementById('export-salidas-csv').addEventListener('click', () => exportToCSV('reporte-salidas.csv', ['fecha', 'piscina', 'foodTypeId', 'cantidad', 'userEmail'], filteredOutcomes));
+        };
+
+        const exportToCSV = (filename, headers, data) => {
+            if (data.length === 0) return showToast('No hay datos para exportar.', 'info');
+            const mappedData = data.map(row => {
+                const newRow = {...row};
+                if (newRow.foodTypeId) {
+                    newRow.foodTypeId = FOOD_TYPE_MAP.get(newRow.foodTypeId) || newRow.foodTypeId;
+                }
+                return newRow;
+            });
+            const csvRows = [ headers.join(','), ...mappedData.map(row => headers.map(fieldName => JSON.stringify(row[fieldName] || '')).join(',')) ];
+            const blob = new Blob([csvRows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement('a');
+            const url = URL.createObjectURL(blob);
+            link.setAttribute('href', url);
+            link.setAttribute('download', filename);
+            link.style.visibility = 'hidden';
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        };
+
+        onAuthStateChanged(auth, (user) => {
+            if (user) {
+                views.app.style.display = 'block';
+                views.auth.style.display = 'none';
+                userDisplay.email.textContent = user.email;
+                if (user.emailVerified) { alerts.verification.style.display = 'none'; initApp(user); } 
+                else { alerts.verification.style.display = 'block'; showSpinner(false); }
+            } else {
+                views.auth.style.display = 'block';
+                views.app.style.display = 'none';
+                cleanupSubscriptions();
+            }
+        });
+
+        setupAuthEventListeners();
+        setupFormEventListeners();
+        setupManagementModals();
+        setupExportButtons();
+    </script>
+</body>
+</html>
